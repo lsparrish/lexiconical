@@ -1,0 +1,80 @@
+# Key        : Value
+# ---------- : -----------------------------------------------------------
+[find-keyword] : [lua] :::
+               local string_pop = S.string.pop
+               for key, value in pairs(lex.registry) do
+                 local head, tail = string_pop(value)
+                 if head == lex.keyword then
+                   return tail
+                 end
+               end
+               :::
+[dedup-pair] : [lua] :::
+               local string_pop = S.string.pop
+               local string_push = S.string.push
+               local pop_process = function() return S.table.pop(lex.process_stack) end
+               local input = pop_process()
+               local protocol, body = string_pop(input)
+               local existing_head, _ = string_pop(body)
+               
+               lex.record_trace("DEDUP: Proto=" .. protocol .. " Head=" .. existing_head, "COMPILER")
+               
+               if existing_head == protocol then
+                 return body
+               else
+                 return string_push(protocol, body, " ", "head")
+               end
+               :::
+[prepend]  : immediate: [lua] :::
+            local string_pop = S.string.pop
+            local string_push = S.string.push
+            local table_pop = S.table.pop
+            local table_push = S.table.push
+            lex.keyword = "prepend:"
+            for key, action in pairs(lex.registry) do
+              local head, rest = string_pop(action)
+              if head == lex.keyword then
+                -- Expects: prepend: [protocol] [target_key] [remaining_body]
+                local protocol, tail = string_pop(rest)
+                local target_key, remaining = string_pop(tail)
+                local target_content = lex.registry[target_key]
+                if target_content then
+                  local existing_head, _ = string_pop(target_content)
+                  local assembled = (existing_head == protocol) and target_content 
+                                    or string_push(protocol, target_content, " ", "head")
+                  lex.registry[key] = string_push(assembled, remaining, "\n", "tail")
+                  lex.record_trace("Prepend Compiled: " .. key, "COMPILER")
+                end
+              end
+            end
+            :::
+[macro]    : immediate: [lua] :::
+            local string_pop = S.string.pop
+            local string_push = S.string.push
+            local table_pop = S.table.pop
+            local table_push = S.table.push
+            lex.record_trace("Macro Expansion: Start", "COMPILER")
+            for key, entry in pairs(lex.registry) do
+              local head, body = string_pop(entry)
+              if head == "[macro]" then
+                local protocol, content = string_pop(body)
+                local expanded = ""
+                local current = content
+                lex.record_trace("Expanding Macro: " .. key, "COMPILER")
+                while current ~= "" do
+                  local word, tail = string_pop(current)
+                  if word ~= "" then
+                    local res = lex.registry[word]
+                    expanded = string_push(res or word, expanded, " ", "tail")
+                  end
+                  current = tail
+                end
+                local existing_head, _ = string_pop(expanded)
+                local final_body = (existing_head == protocol) and expanded 
+                                   or string_push(protocol, expanded, " ", "head")
+                
+                lex.registry[key] = final_body
+                lex.record_trace("Macro Expanded: " .. key, "COMPILER")
+              end
+            end
+            :::

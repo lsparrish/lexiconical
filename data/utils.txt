@@ -1,0 +1,186 @@
+# Key           : Value
+# ------------- : ---------------------------------------------------------------------------------------------------
+wrap-bodies-old : [macro] [lua] [BODY_LOGIC] [WRAP_BODIES]
+[BODY_LOGIC]    : :::
+                  local is_header      = function(s) return s:match("^[^%s#][^:]*:") ~= nil end
+                  local is_block_start = function(s) return s:match(":::%s*$") ~= nil end
+                  local is_block_end   = function(s) return s:match("^%s*:::%s*$") ~= nil end
+                  local is_comment     = function(s) return s:match("^%s*#") ~= nil end
+                  local is_empty       = function(s) return s:match("^%s*$") ~= nil end
+                  local is_continuation = function(s)
+                    if not s then return false end
+                    return not is_header(s) and not is_comment(s) and not is_empty(s) and not is_block_end(s)
+                  end
+                  local get_indent = function(s) return s:match("^%s*") or "" end
+                  :::
+[WRAP_BODIES]   : :::
+                  local api = vim.api
+                  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+                  local output, i = {}, 1
+                  local function find_body_end(start_idx)
+                    local last = start_idx
+                    for j = start_idx + 1, #lines do
+                      if is_continuation(lines[j]) then last = j else break end
+                    end
+                    return last
+                  end
+                  while i <= #lines do
+                    local line = lines[i]
+                    local body_end = find_body_end(i)
+                    if is_header(line) and not is_block_start(line) and body_end > i then
+                      table.insert(output, line .. " :::")
+                      for j = i + 1, body_end do
+                          table.insert(output, lines[j])
+                      end
+                      table.insert(output, get_indent(lines[i + 1]) .. ":::")
+                      i = body_end
+                    else
+                      table.insert(output, line)
+                    end
+                    i = i + 1
+                  end
+                  api.nvim_buf_set_lines(0, 0, -1, false, output)
+                  :::
+run-tests       : [lua] :::
+                  local api = vim.api
+                  local bufnr = api.nvim_get_current_buf()
+                  local ok, test_action = pcall(api.nvim_buf_get_var, bufnr, "lexiconical_test_target")
+                  if not ok or not test_action then
+                    return print("Error: No test target found. Run prep-unit-test-buffer first.")
+                  end
+                  local lines = api.nvim_buf_get_lines(bufnr, 0, -1, false)
+                  local input_content = {}
+                  local capturing = false
+                  for _, line in ipairs(lines) do
+                    if line:match("--- GIVEN INPUT ---") then
+                      capturing = true
+                    elseif line:match("--- SHOULD PRODUCE ---") then
+                      capturing = false
+                    elseif capturing and not line:match("^%s*$") then
+                      table.insert(input_content, line)
+                    end
+                  end
+                  if #input_content == 0 then
+                    return print("Error: Could not find GIVEN INPUT content.")
+                  end
+                  api.nvim_buf_set_lines(bufnr, 0, -1, false, input_content)
+                  local M = require('lexiconical')
+                  M.process(test_action)
+                  local result = api.nvim_buf_get_lines(bufnr, 0, -1, false)
+                  local final_display = { "--- ACTUAL RESULT OF: " .. test_action .. " ---" }
+                  for _, l in ipairs(result) do table.insert(final_display, l) end
+                  api.nvim_buf_set_lines(bufnr, 0, -1, false, final_display)
+                  print("Test execution complete.")
+                  :::
+prep-tests      : [lua] :::
+                  local api = vim.api
+                  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+                  local test_content = {}
+                  local state = "IDLE"
+                  local test_action = "N/A"
+                  for _, line in ipairs(lines) do
+                    local action_match = line:match("# TEST ACTION%s*:%s*(%S+)")
+                    if action_match then
+                      test_action = action_match
+                      table.insert(test_content, "--- TARGET ACTION: " .. test_action .. " ---")
+                    elseif line:match("# GIVEN INPUT") then
+                      state = "INPUT"
+                      table.insert(test_content, "") -- Use empty string for spacing
+                      table.insert(test_content, "--- GIVEN INPUT ---")
+                    elseif line:match("# SHOULD PRODUCE") then
+                      state = "OUTPUT"
+                      table.insert(test_content, "")
+                      table.insert(test_content, "--- SHOULD PRODUCE ---")
+                    elseif state ~= "IDLE" then
+                      if not line:match("^#") then
+                        state = "IDLE"
+                      else
+                        local clean_line = line:gsub("^# ?", "")
+                        table.insert(test_content, clean_line)
+                      end
+                    end
+                  end
+                  if #test_content > 0 then
+                    local buf = api.nvim_create_buf(false, true)
+                    api.nvim_buf_set_var(buf, "lexiconical_test_target", test_action)
+                    api.nvim_buf_set_lines(buf, 0, -1, false, test_content)
+                    api.nvim_win_set_buf(0, buf)
+                    print("Test environment ready for: " .. test_action)
+                  end
+                  :::
+bundle-project  : [lua] :::
+                   local root = lex.ROOT_PATH
+                   local append = lex.stack.smart.stream.append
+                   
+                   local targets = {}
+                   local data_dir = root .. "/data"
+                   local apps_dir = data_dir .. "/apps"
+                   local lua_dir  = root .. "/lua"
+                   
+                   append(data_dir, targets)
+                   append(apps_dir, targets)
+                   append(lua_dir,  targets)
+                   
+                   local final_output = {}
+                   for _, folder in ipairs(targets) do
+                     local files = vim.fn.globpath(folder, "**/*", false, true)
+                     for _, path in ipairs(files) do
+                       if vim.fn.isdirectory(path) == 0 then
+                         -- Calculate relative path for the header
+                         local rel_path = path:sub(#root + 2)
+                         
+                         append("{", final_output)
+                         append("type: uploaded file", final_output)
+                         append("fileName: " .. rel_path, final_output)
+                         append("fullContent:", final_output)
+                         
+                         local lines = vim.fn.readfile(path)
+                         for _, line in ipairs(lines) do
+                           append(line, final_output)
+                         end
+                         append("}", final_output)
+                         append("", final_output)
+                       end
+                     end
+                   end
+                   
+                   if #final_output > 0 then
+                     lex.create_window(final_output, " PROJECT BUNDLE ")
+                   else
+                     print("No files found in: " .. root)
+                   end
+                   :::
+wrap-bodies     : :::
+                  local api, body = vim.api, lex.structure
+                  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+                  local output, i = {}, 1
+                  while i <= #lines do
+                    local line = lines[i]
+                    if body.is_header(line) and not body.is_block_start(line) and body.is_continuation(lines[i+1]) then
+                      table.insert(output, line .. " :::")
+                      local j = i + 1
+                      while body.is_continuation(lines[j]) do
+                        table.insert(output, lines[j])
+                        j = j + 1
+                      end
+                      table.insert(output, (lines[i+1]:match("^%s*") or "") .. ":::")
+                      i = j - 1
+                    else
+                      table.insert(output, line)
+                    end
+                    i = i + 1
+                  end
+                  api.nvim_buf_set_lines(0, 0, -1, false, output)
+                  :::
+dump-registry  : [lua] :::
+               local M = lex
+               local lines = { "--- Registry Contents ---" }
+               local keys = {}
+               for k in pairs(M.registry) do table.insert(keys, k) end
+               table.sort(keys)
+               for _, k in ipairs(keys) do
+                   local val = M.registry[k]
+                   table.insert(lines, string.format("{%s :::\n %s}", k, val))
+               end
+               M.create_window(lines, " REGISTRY INSPECTOR ")
+               :::

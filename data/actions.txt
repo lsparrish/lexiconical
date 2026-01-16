@@ -1,0 +1,55 @@
+# Key       : Value
+# --------- : -------------------------------------------------------
+polish      : [seq] :::
+            -> save-view
+            -> unpolish
+            -> [vim] fclose!
+            -> trim
+            -> align-ruler
+            -> [vim] w
+            -> rest-view
+            :::
+hello-world : [macro] [lua] [HELLO] ..... [WORLD]
+show-trace  : lua: lex.show_trace()
+setup-keys  : immediate: [vim] :::
+            Lex [map-normal] ap : polish
+            Lex [map-normal] ah : show-help
+            Lex [map-normal] ad : diffwin
+            Lex [map-normal] at : show-trace
+            Lex [map-normal] ak : kid-mode
+            :::
+unpolish    : [rm] ^[ ][ ][ ][ ]
+diffwin     : [vim] vnew | windo diffthis
+polish-all  : [visit-includes] polish
+lazy        : [vim] Lazy reload lexiconical
+trim        : [seq] trimspace -> trim2nl
+trimspace   : [seq] [rm] ^[ ]*$ -> [rm] [ ][ ]*$
+trim2nl     : [subst] \n\n/\r
+cites       : [rm] \[cite[^\]]*\]
+format-json : [cmd] jq .
+rm-cmnt     : [seq] [rm] ^\s+\"\s.*$ -> trim
+save-view   : [lua] lex.view = vim.fn.winsaveview()
+rest-view   : [lua] if lex.view then vim.fn.winrestview(lex.view) end
+show-help   : [read-float] %DATA/help.txt
+test-vim-1  : [vim] echo "Hello from Vim 1"
+test-vim-2  : [vim] echo "Hello from Vim 2"
+test-lua    : [lua] print("Hello from Lua")
+test-seq    : [seq] test-vim -> test-lua
+test1       : [seq] -> :::
+           test-vim-1
+           :::
+test2       : [seq] :::
+            -> test-vim-2
+            :::
+[HELLO]     : :::
+            print("Hello
+            :::
+[WORLD]     : :::
+            world!")
+            :::
+INCLUDE     : cleanup-tools.txt
+align-all   : [visit-includes] align-ruler
+INCLUDE     : protocols.txt
+INCLUDE     : utils.txt
+INCLUDE     : macros.txt
+INCLUDE     : rename-symbol.txt

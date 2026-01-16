@@ -1,0 +1,21 @@
+# Key           : Value
+# ------------- : --------------------------------------------------------------------
+[args]          : [lua] args = { lex.stack.string.pop(lex.stack.table.pop(lex.process_stack)) }
+rename-symbol   : prepend: [lua] [args] :::
+                local old, new = args[1], args[2]
+                if not old or old == "" or not new or new == "" then return end
+                local start = vim.api.nvim_get_current_buf()
+                vim.cmd("silent! grep! " .. old .. " .")
+                local seen = {}
+                for _, entry in ipairs(vim.fn.getqflist()) do
+                    local b = entry.bufnr
+                    if b > 0 and not seen[b] and vim.api.nvim_buf_is_valid(b) then
+                        vim.api.nvim_buf_call(b, function()
+                            local cmd = string.format("silent! %%s/\\V\\<%s\\>/%s/ge", old, new)
+                            if pcall(vim.cmd, cmd) then vim.cmd("update") end
+                        end)
+                        seen[b] = true
+                    end
+                end
+                vim.api.nvim_set_current_buf(start)
+                :::

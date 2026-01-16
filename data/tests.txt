@@ -1,0 +1,47 @@
+## TEST CASE: Rename 'proto' to 'protocol'
+#
+#1. This is a proto definition. (Should change to protocol)
+#2. Use the M.proto; it is efficient. (Should change to protocol)
+#3. This is already a protocol. (Should NOT change to protocolcol)
+#4. A line with proto and protocol. (Only the first word should change)
+#5. This is protoplasm. (Should NOT change)
+p
+                    M.record_trace('the word proto should become protocol. protocol shoule not become protocolcol. M.proto should become M.protocol. protoplasm shouldn't change.', 'RENAMING')
+# TEST ACTION : wrap-bodies
+#
+# GIVEN INPUT
+#
+#rest-view   : [vim]
+#            if exists('w:view_snapshot')
+#              call winrestview(w:view_snapshot)
+#              unlet w:view_snapshot
+#            endif
+#
+# SHOULD PRODUCE
+#rest-view   : [vim] :::
+#            if exists('w:view_snapshot')
+#              call winrestview(w:view_snapshot)
+#              unlet w:view_snapshot
+#            endif
+#            :::
+#
+# TEST ACTION : wrap-bodies
+# GIVEN INPUT
+#
+#polish      : [seq]
+#            -> save-view
+#            -> trim
+#            -> align-ruler
+#            -> rest-view 
+#            -> vim: noh
+#            -> wrap-bodies
+#
+# SHOULD PRODUCE
+#polish      : [seq] :::
+#            -> save-view
+#            -> trim
+#            -> align-ruler
+#            -> rest-view 
+#            -> vim: noh
+#            -> wrap-bodies
+#            :::

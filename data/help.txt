@@ -1,0 +1,67 @@
+Lexiconical
+===========
+
+Lexiconical is a plugin for neovim, written in lua. It lets you use lua, vimscript snippets/functions, shell commands, and so on. The goal is convenience plus extensibility. Rather than being written *in* lua, we say it is written *using* lua. Lua is just the glue that holds it together.
+
+We use concepts like the stack (push/pop), with keys/values being regarded as head/tail (car/cdr) similar to lisp.  So the conceptual door is open for this to behave like a lisp, a forth, a database, a file system, and so on -- whatever is most useful to you at the time.
+
+Action Picker
+-------------
+
+The action picker is a menu for picking actions. It's a floating window. Just navigate to the line and hit enter.
+You can customize this.
+
+Protocols
+---------
+
+A [protocol] is a function hidden from the main picker. Its purpose is to help the plugin engine know how to treat the data that follows it.
+
+[vim] : vim: $1
+
+This tells the parser to treat whatever follows as a vim snippet.
+
+More elaborate protocol:
+
+[v-range]    : [lua] :::
+             local pattern = lex.pop()
+             local range = ""
+             if vim.fn.mode():match("vV") then
+                 range = "'<,'>"
+             else
+                 local escaped = vim.fn.escape(pattern, [[/\]])
+                 range = "v/\\V" .. escaped .. "/"
+             end
+             :::
+[subst]      : [macro] [lua] [v-range] :::
+             lex.process("[vim] " .. range .. "s/" .. pattern .. "/ge")
+             :::
+
+Note that [v-range] contains complex logic that gets inserted into [subst] and [rm] as soon as the registry has been populated, by using the [macro] protocol which is triggered by the immediate: keyword.
+
+Action Body
+-----------
+
+This is loosely equivalent to a heredoc, with a consistent beginning and ending delimiter (:::). An action body translates to a list of strings, the output being what you'd get by splitting by newline and removing the padding delta associated to the ending delimiter.
+
+
+Actions
+-------
+
+Actions are, broadly speaking, things you can do in vim/neovim. Selecting things, :s commands, whatever. The main difference is that they show up in the picker window directly.
+
+actions.txt
+-----------
+This is the main file. It serves as an entry point by default. Anything listed there or in anything included there will display in the menu. It's a list of key value pairs, so we use colons to separate these.
+
+protocols.txt
+-------------
+This is for various protocols.
+
+utils.txt
+---------
+This is for any small utilities which don't have their own dedicated file.
+
+cleanup-tools.txt
+---------------
+This utility constructs a "ruler" at the top of the file (a line containing dashes) and pads everything to match it. There's a very specific flow here where it first infers what the ruler should be based on the file's data, then writes the ruler, then formats the file's data to match the ruler. Currently it's written using lua.
+

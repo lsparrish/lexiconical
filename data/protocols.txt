@@ -1,0 +1,41 @@
+# Key        : Value
+# ---------- : -----------------------------------------------------------
+[lua]        : lua:
+[vim]        : vim:
+[seq]        : seq:
+[float]      : [lua] lex.create_window(S.table.pop(lex.process_stack))
+[read-float] : [lua] :::
+               local pop, push = S.smart.pop, S.smart.push 
+               local path = vim.fn.expand(pop(lex.process_stack))
+               local f = io.open(path, "r")
+               if f then
+                 local content = lex.process(push("[float]", f:read("*a")))
+                 f:close()
+               end
+               :::
+[v-range]    : [lua] :::
+               pattern = S.smart.pop(lex.process_stack)
+               range = ""
+               if vim.fn.mode():match("vV") then
+                 range = "'<,'>"
+               else
+                 range = "v/\\V" .. vim.fn.escape(pattern, [[/\]]) .. "/"
+               end
+               :::
+[subst]      : [macro] [lua] [v-range] :::
+               lex.process("[vim] " .. range .. "s/" .. pattern .. "/ge")
+               :::
+[rm]         : [macro] [lua] [v-range] :::
+               lex.process("[vim] " .. range .. "s/" .. pattern .. "//ge")
+               :::
+[map-normal] : [lua] :::
+               local pop, process = S.smart.pop, lex.process_stack
+               local line = pop(process)
+               if not line or line == "" then return end
+               local key, action = pop(line, ":")
+               if key and action then
+                   vim.keymap.set('n', '<leader>' .. key, function() 
+                       lex.process(action) 
+                   end)
+               end
+               :::

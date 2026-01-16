@@ -1,0 +1,74 @@
+# Key       : Value
+# --------- : -----------------------------------------------------------------------------------------------
+align-ruler : [lua] :::
+              local api = vim.api
+              local body = lex.body
+              local append = S.smart.stream.append
+              local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+              local function analyze_structure(manifest_lines)
+                local context = { 
+              definitions = {}, blocks = {}, is_in_block = false, column_widths = { 0, 0 } 
+                }
+                for index, line in ipairs(manifest_lines) do
+              if context.is_in_block then
+                if body.is_block_end(line) then
+                  context.current_block.finish_index = index
+                  context.is_in_block = false
+                  append(context.current_block, context.blocks)
+                else
+                  local content_width = #line:gsub("^%s*", "")
+                  context.column_widths[2] = math.max(context.column_widths[2], content_width)
+                end
+              elseif body.is_header(line) then
+                local key, value = lex.parse_definition_line(line)
+                append({ line_index = index, parts = { key, value } }, context.definitions)
+                context.column_widths[1] = math.max(context.column_widths[1], #key)
+                context.column_widths[2] = math.max(context.column_widths[2], #value)
+                if body.is_block_start(line) then
+                  local next_line = manifest_lines[index + 1]
+                  context.current_block = { 
+                     start_index = index + 1,
+                     base_indent = next_line and #(next_line:match("^%s*") or "") or 0
+                  }
+                  context.is_in_block = true
+                end
+              end
+                end
+                return context
+              end
+              local function apply_alignment(context)
+                local widths = context.column_widths
+                local format_template = "%-" .. widths[1] .. "s"
+                local ruler_line = "# " .. string.rep("-", widths[1] - 2)
+                for i = 2, #widths do
+              local specifier = (i == #widths) and "%s" or ("%-" .. widths[i] .. "s")
+              format_template = append(specifier, format_template, " : ")
+              ruler_line = append(string.rep("-", widths[i]), ruler_line, " : ")
+                end
+                api.nvim_buf_set_lines(0, 0, 2, false, { 
+              string.format(format_template, "# Key", "Value"),
+              ruler_line 
+                })
+                local pivot_index = ruler_line:find(" : ")
+                local block_base_padding = pivot_index + 2 
+                for _, entry in ipairs(context.definitions) do
+              api.nvim_buf_set_lines(0, entry.line_index - 1, entry.line_index, false, { 
+                string.format(format_template, unpack(entry.parts)) 
+              })
+                end
+                for _, block in ipairs(context.blocks) do
+              local block_lines = api.nvim_buf_get_lines(0, block.start_index - 1, block.finish_index, false)
+              for i, line in ipairs(block_lines) do
+                local current_indent = #(line:match("^%s*") or "")
+                local relative_indent = math.max(0, current_indent - block.base_indent)
+                local content = line:gsub("^%s*", "")
+                block_lines[i] = string.rep(" ", block_base_padding + relative_indent) .. content
+              end
+              api.nvim_buf_set_lines(0, block.start_index - 1, block.finish_index, false, block_lines)
+                end
+              end
+              local context = analyze_structure(lines)
+              if #context.definitions > 0 then
+                apply_alignment(context)
+              end
+              :::
